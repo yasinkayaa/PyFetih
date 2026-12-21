@@ -1,0 +1,6 @@
+{
+  "name": "PyFetih — Python Dünya Fethi",
+  "description": "Dünya haritası üzerinde Python programlama soruları çözerek komşu ve uzak toprakları fethettiğin çok oyunculu strateji oyunu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
