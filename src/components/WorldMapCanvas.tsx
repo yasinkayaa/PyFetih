@@ -6,8 +6,9 @@ import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import worldAtlas from 'world-atlas/countries-110m.json';
 import { Minus, Plus, RotateCcw, Crosshair } from 'lucide-react';
 import {
+  COUNTRY_BY_GEOM_KEY,
   COUNTRY_BY_ID,
-  COUNTRY_BY_NUMERIC_ID,
+  getGeometryKey,
   type WorldCountry,
 } from '../data/worldCountries';
 import type { TerritoryDoc } from '../types/game';
@@ -19,7 +20,6 @@ interface WorldMapCanvasProps {
   selectedCountryId: string | null;
   neighborTargetIds: Set<string>;
   onSelectCountry: (countryId: string) => void;
-  focusCountryId?: string | null;
 }
 
 const MAP_WIDTH = 1040;
@@ -47,7 +47,7 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
   const movedRef = useRef(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  const { playableShapes, backdropPaths, graticulePath, centroidById } = useMemo(() => {
+  const { playableShapes, graticulePath, centroidById } = useMemo(() => {
     const topology = worldAtlas as unknown as Topology<{
       countries: GeometryCollection<{ name: string }>;
     }>;
@@ -64,46 +64,41 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
     const graticule = pathGen(geoGraticule10()) ?? '';
 
     const shapes: CountryShape[] = [];
-    const backdrop: { key: string; d: string }[] = [];
     const centroids: Record<string, [number, number]> = {};
 
     for (let i = 0; i < fc.features.length; i++) {
       const f = fc.features[i] as Feature<Geometry, { name: string }> & { id?: string | number };
-      const rawId = f.id !== undefined ? String(f.id).padStart(3, '0') : '';
-      // Skip Antarctica for cleaner tactical map framing
-      if (rawId === '010') continue;
+      const geomKey = getGeometryKey(f.id, f.properties?.name);
+      const matched = COUNTRY_BY_GEOM_KEY[geomKey];
+      if (!matched) continue;
 
       const d = pathGen(f);
       if (!d) continue;
 
-      const matched = COUNTRY_BY_NUMERIC_ID[rawId];
-      if (matched) {
-        const c = pathGen.centroid(f);
-        const safeCentroid: [number, number] =
-          Number.isFinite(c[0]) && Number.isFinite(c[1]) ? [c[0], c[1]] : [MAP_WIDTH / 2, MAP_HEIGHT / 2];
-        // Slight manual nudge for multi-part countries (USA, Russia, France, Canada)
-        let adjusted = safeCentroid;
-        if (matched.id === 'USA') adjusted = [245, 228];
-        if (matched.id === 'FRA') adjusted = [513, 198];
-        if (matched.id === 'RUS') adjusted = [700, 145];
-        if (matched.id === 'CAN') adjusted = [240, 152];
-        if (matched.id === 'NOR') adjusted = [533, 134];
-        if (matched.id === 'IDN') adjusted = [825, 344];
+      const c = pathGen.centroid(f);
+      let adjusted: [number, number] =
+        Number.isFinite(c[0]) && Number.isFinite(c[1])
+          ? [c[0], c[1]]
+          : [MAP_WIDTH / 2, MAP_HEIGHT / 2];
 
-        centroids[matched.id] = adjusted;
-        shapes.push({
-          country: matched,
-          pathD: d,
-          centroid: adjusted,
-        });
-      } else {
-        backdrop.push({ key: `bg-${rawId || i}`, d });
-      }
+      // Center markers nicely on multi-part countries
+      if (matched.id === 'USA') adjusted = [245, 228];
+      if (matched.id === 'FRA') adjusted = [513, 198];
+      if (matched.id === 'RUS') adjusted = [700, 145];
+      if (matched.id === 'CAN') adjusted = [240, 152];
+      if (matched.id === 'NOR') adjusted = [533, 134];
+      if (matched.id === 'IDN') adjusted = [825, 344];
+
+      centroids[matched.id] = adjusted;
+      shapes.push({
+        country: matched,
+        pathD: d,
+        centroid: adjusted,
+      });
     }
 
     return {
       playableShapes: shapes,
-      backdropPaths: backdrop,
       graticulePath: graticule,
       centroidById: centroids,
     };
@@ -125,7 +120,6 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
       .map((nId) => {
         const targetPos = centroidById[nId];
         if (!targetPos) return null;
-        // Avoid awkward wrap-around lines across full width (e.g. USA <-> RUS or JPN)
         const dx = Math.abs(originPos[0] - targetPos[0]);
         if (dx > MAP_WIDTH * 0.6) return null;
         return {
@@ -134,7 +128,7 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
           y1: originPos[1],
           x2: targetPos[0],
           y2: targetPos[1],
-          isSea: origin.seaRoutes?.includes(nId) ?? false,
+          isSea: origin.seaRoutes.includes(nId),
         };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
@@ -142,8 +136,8 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     e.preventDefault();
-    const delta = e.deltaY < 0 ? 0.22 : -0.22;
-    setZoom((prev) => Math.max(1, Math.min(3.2, Number((prev + delta).toFixed(2)))));
+    const delta = e.deltaY < 0 ? 0.3 : -0.3;
+    setZoom((prev) => Math.max(1, Math.min(5.5, Number((prev + delta).toFixed(2)))));
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -172,7 +166,7 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
     if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
       movedRef.current = true;
     }
-    const maxOffset = 280 * zoom;
+    const maxOffset = 340 * zoom;
     setPan({
       x: Math.max(-maxOffset, Math.min(maxOffset, dragStartRef.current.panX + dx)),
       y: Math.max(-maxOffset * 0.7, Math.min(maxOffset * 0.7, dragStartRef.current.panY + dy)),
@@ -207,7 +201,6 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
         isDragging ? 'cursor-grabbing' : 'cursor-grab'
       }`}
     >
-      {/* Subtle ocean radial lighting */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
@@ -239,20 +232,7 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
             strokeOpacity={0.35}
           />
 
-          {/* Non-playable landmass backdrop */}
-          <g>
-            {backdropPaths.map((bg) => (
-              <path
-                key={bg.key}
-                d={bg.d}
-                fill="#121E2E"
-                stroke="#1C2C42"
-                strokeWidth={0.5}
-              />
-            ))}
-          </g>
-
-          {/* 50 Playable World Territories */}
+          {/* All 175 Playable World Countries */}
           <g>
             {playableShapes.map(({ country, pathD }) => {
               const territory = territories[country.id];
@@ -270,25 +250,25 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
                 : isHovered
                   ? 0.95
                   : isOwned
-                    ? 0.82
+                    ? 0.85
                     : isAttackableNeighbor
                       ? 0.9
                       : 0.72;
 
               let strokeColor = '#0A1320';
-              let strokeWidth = 0.75;
+              let strokeWidth = 0.55 / Math.sqrt(zoom);
               if (isSelected) {
                 strokeColor = '#FBBF24';
-                strokeWidth = 2.1 / Math.sqrt(zoom);
+                strokeWidth = 2 / Math.sqrt(zoom);
               } else if (isHovered) {
                 strokeColor = '#F8FAFC';
-                strokeWidth = 1.4 / Math.sqrt(zoom);
+                strokeWidth = 1.3 / Math.sqrt(zoom);
               } else if (isAttackableNeighbor) {
                 strokeColor = '#F59E0B';
-                strokeWidth = 1.1 / Math.sqrt(zoom);
+                strokeWidth = 1.05 / Math.sqrt(zoom);
               } else if (isSelectedNeighbor) {
                 strokeColor = '#94A3B8';
-                strokeWidth = 1 / Math.sqrt(zoom);
+                strokeWidth = 0.9 / Math.sqrt(zoom);
               }
 
               return (
@@ -313,7 +293,7 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
             })}
           </g>
 
-          {/* Border / Sea-route tactical links for the selected territory */}
+          {/* Tactical Border / Sea-Route Links */}
           {connectionLines.length > 0 && (
             <g className="pointer-events-none">
               {connectionLines.map((line) => (
@@ -324,7 +304,7 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
                   x2={line.x2}
                   y2={line.y2}
                   stroke={line.isSea ? '#38BDF8' : '#FBBF24'}
-                  strokeWidth={1.1 / Math.sqrt(zoom)}
+                  strokeWidth={1 / Math.sqrt(zoom)}
                   strokeOpacity={0.55}
                   strokeDasharray={line.isSea ? '4 4' : '2 3'}
                 />
@@ -332,7 +312,7 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
             </g>
           )}
 
-          {/* Territory Capital Stars & Fortification Shields */}
+          {/* Capital Stars & Fortification Shields */}
           <g className="pointer-events-none">
             {playableShapes.map(({ country, centroid }) => {
               const territory = territories[country.id];
@@ -341,15 +321,24 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
               const scale = 1 / Math.sqrt(zoom);
 
               return (
-                <g key={`marker-${country.id}`} transform={`translate(${centroid[0]}, ${centroid[1]}) scale(${scale})`}>
+                <g
+                  key={`marker-${country.id}`}
+                  transform={`translate(${centroid[0]}, ${centroid[1]}) scale(${scale})`}
+                >
                   {territory.isCapital ? (
                     <>
-                      <circle r={6.5} fill="#09121D" fillOpacity={0.85} stroke="#FBBF24" strokeWidth={1.4} />
+                      <circle
+                        r={5.8}
+                        fill="#09121D"
+                        fillOpacity={0.85}
+                        stroke="#FBBF24"
+                        strokeWidth={1.3}
+                      />
                       <text
-                        y={3.2}
+                        y={2.9}
                         textAnchor="middle"
                         fill="#FBBF24"
-                        fontSize={8.5}
+                        fontSize={7.8}
                         fontWeight={700}
                       >
                         ★
@@ -357,12 +346,18 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
                     </>
                   ) : territory.defenseLevel > 1 ? (
                     <>
-                      <circle r={5.2} fill="#09121D" fillOpacity={0.85} stroke="#E2E8F0" strokeWidth={1.1} />
+                      <circle
+                        r={4.8}
+                        fill="#09121D"
+                        fillOpacity={0.85}
+                        stroke="#E2E8F0"
+                        strokeWidth={1}
+                      />
                       <text
-                        y={2.8}
+                        y={2.6}
                         textAnchor="middle"
                         fill="#F8FAFC"
-                        fontSize={7}
+                        fontSize={6.5}
                         fontFamily="JetBrains Mono, monospace"
                         fontWeight={600}
                       >
@@ -370,7 +365,7 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
                       </text>
                     </>
                   ) : isSelected ? (
-                    <circle r={3.5} fill="#FBBF24" />
+                    <circle r={3.2} fill="#FBBF24" />
                   ) : null}
                 </g>
               );
@@ -379,11 +374,11 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
         </g>
       </svg>
 
-      {/* Zoom & Map Controls (Top-Right inside map viewport) */}
+      {/* Zoom Controls */}
       <div className="absolute top-4 right-4 flex flex-col gap-1 bg-[#111C2D]/95 border border-slate-800 rounded-lg p-1">
         <button
           type="button"
-          onClick={() => setZoom((z) => Math.min(3.2, Number((z + 0.35).toFixed(2))))}
+          onClick={() => setZoom((z) => Math.min(5.5, Number((z + 0.5).toFixed(2))))}
           aria-label="Haritayı yakınlaştır"
           className="w-9 h-9 flex items-center justify-center rounded-md text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
         >
@@ -391,7 +386,7 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => setZoom((z) => Math.max(1, Number((z - 0.35).toFixed(2))))}
+          onClick={() => setZoom((z) => Math.max(1, Number((z - 0.5).toFixed(2))))}
           aria-label="Haritayı uzaklaştır"
           className="w-9 h-9 flex items-center justify-center rounded-md text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
         >
@@ -407,7 +402,7 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
         </button>
       </div>
 
-      {/* Map Legend (Bottom-Left — clean unboxed text + swatches, zero pills) */}
+      {/* Map Legend */}
       <div className="absolute bottom-4 left-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 bg-[#111C2D]/90 border border-slate-800/90 rounded-lg px-3.5 py-2 text-xs text-slate-300">
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-xs bg-[#1D2F47] border border-slate-600" />
@@ -430,9 +425,9 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
       {/* Hover Tooltip */}
       {hoveredCountry && tooltipPos && !isDragging && (
         <div
-          className="pointer-events-none absolute z-20 bg-[#0F1A2A]/95 border border-slate-700/90 rounded-lg px-3 py-2 shadow-lg max-w-[240px]"
+          className="pointer-events-none absolute z-20 bg-[#0F1A2A]/95 border border-slate-700/90 rounded-lg px-3 py-2 shadow-lg max-w-[250px]"
           style={{
-            left: Math.min(tooltipPos.x + 14, (containerRef.current?.clientWidth ?? 600) - 230),
+            left: Math.min(tooltipPos.x + 14, (containerRef.current?.clientWidth ?? 600) - 240),
             top: Math.max(12, tooltipPos.y - 68),
           }}
         >

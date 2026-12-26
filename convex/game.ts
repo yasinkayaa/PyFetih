@@ -15,8 +15,8 @@ export const getWorldSnapshot = queryGeneric({
     await requireAuthenticatedUser(ctx.db, args.sessionToken);
 
     const [playersRaw, territoriesRaw, battlesRaw] = await Promise.all([
-      ctx.db.query('players').take(150),
-      ctx.db.query('territories').take(60),
+      ctx.db.query('players').take(250),
+      ctx.db.query('territories').take(250),
       ctx.db.query('battles').withIndex('by_created_at').order('desc').take(50),
     ]);
 

@@ -7,7 +7,7 @@ import {
   isConvexConfigured,
   type AuthSessionResult,
 } from './convexClient';
-import { COUNTRY_BY_ID } from './data/worldCountries';
+import { COUNTRY_BY_ID, WORLD_COUNTRIES } from './data/worldCountries';
 import type { ActiveBattleSession, AttackType } from './types/game';
 import { WorldMapCanvas } from './components/WorldMapCanvas';
 import { CommandPanel } from './components/CommandPanel';
@@ -95,7 +95,9 @@ function UnconfiguredShell() {
               <div className="pt-4 border-t border-slate-800/90 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-slate-300">
                 <div className="space-y-1">
                   <Globe className="w-4 h-4 text-amber-400" />
-                  <div className="font-semibold text-white">50 Ülke · Canlı Harita</div>
+                  <div className="font-semibold text-white">
+                    {WORLD_COUNTRIES.length} Ülke · Canlı Harita
+                  </div>
                   <p className="text-slate-400">Tüm kayıtlı oyuncular anlık görünür.</p>
                 </div>
                 <div className="space-y-1">
@@ -357,7 +359,9 @@ function ConnectedApp() {
                 <div className="pt-4 border-t border-slate-800/90 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-slate-300">
                   <div className="space-y-1">
                     <Globe className="w-4 h-4 text-amber-400" />
-                    <div className="font-semibold text-white">50 Ülke · Canlı Harita</div>
+                    <div className="font-semibold text-white">
+                      {WORLD_COUNTRIES.length} Ülke · Canlı Harita
+                    </div>
                     <p className="text-slate-400">Tüm kayıtlı oyuncular anlık görünür.</p>
                   </div>
                   <div className="space-y-1">

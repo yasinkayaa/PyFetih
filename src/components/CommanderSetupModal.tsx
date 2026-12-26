@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Flag } from 'lucide-react';
+import { Flag, Search } from 'lucide-react';
 import { EMPIRE_COLORS, WORLD_COUNTRIES } from '../data/worldCountries';
 import type { TerritoryDoc } from '../types/game';
 
@@ -29,15 +29,20 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
   const [color, setColor] = useState<string>(EMPIRE_COLORS[0].hex);
   const [countryId, setCountryId] = useState<string>(defaultCountry);
   const [continentFilter, setContinentFilter] = useState<string>('Tümü');
+  const [searchQuery, setSearchQuery] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const continents = ['Tümü', 'Avrupa', 'Asya', 'Kuzey Amerika', 'Güney Amerika', 'Afrika', 'Okyanusya'];
 
   const filteredCountries = useMemo(() => {
-    if (continentFilter === 'Tümü') return unclaimedCountries;
-    return unclaimedCountries.filter((c) => c.continent === continentFilter);
-  }, [unclaimedCountries, continentFilter]);
+    const q = searchQuery.trim().toLocaleLowerCase('tr');
+    return unclaimedCountries.filter((c) => {
+      const matchesContinent = continentFilter === 'Tümü' || c.continent === continentFilter;
+      const matchesSearch = !q || c.name.toLocaleLowerCase('tr').includes(q);
+      return matchesContinent && matchesSearch;
+    });
+  }, [unclaimedCountries, continentFilter, searchQuery]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,7 +75,7 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-xl bg-[#111C2D] border border-slate-700/80 rounded-xl shadow-2xl p-6 space-y-6"
+        className="w-full max-w-xl bg-[#111C2D] border border-slate-700/80 rounded-xl shadow-2xl p-6 space-y-5 max-h-[92vh] overflow-y-auto"
       >
         <div className="space-y-1.5">
           <div className="flex items-center gap-2.5 text-amber-400">
@@ -80,7 +85,7 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
             </h2>
           </div>
           <p className="text-sm text-slate-300">
-            Dünya haritasında başlangıç başkentinle yerini al. Diğer tüm kayıtlı oyuncular haritada seni anlık görebilecek.
+            Dünyadaki {WORLD_COUNTRIES.length} ülkeden dilediğini başlangıç başkentin olarak seçip haritaya katıl.
           </p>
         </div>
 
@@ -124,12 +129,23 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
           </div>
         </div>
 
-        {/* Starting Country Selection */}
+        {/* Starting Country Selection with Search + Continent Filter */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-medium text-slate-200">
               Başlangıç Başkenti Seç ({unclaimedCountries.length} müsait ülke)
             </span>
+          </div>
+
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Ülke ara... (örn: Türkiye, İsviçre, Japonya)"
+              className="w-full pl-9 pr-3.5 py-2 rounded-lg bg-[#09121D] border border-slate-700 text-white placeholder:text-slate-500 text-xs focus:outline-none focus:border-amber-400"
+            />
           </div>
 
           <div className="flex flex-wrap gap-1.5">
@@ -149,10 +165,10 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
             ))}
           </div>
 
-          <div className="max-h-40 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-2 p-2 rounded-lg bg-[#09121D] border border-slate-800">
+          <div className="max-h-48 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-2 p-2 rounded-lg bg-[#09121D] border border-slate-800">
             {filteredCountries.length === 0 ? (
               <p className="col-span-full text-xs text-slate-400 py-4 text-center">
-                Bu kıtada boş ülke kalmadı. Başka bir kıta seçebilirsin.
+                Aramana uygun boş ülke bulunamadı.
               </p>
             ) : (
               filteredCountries.map((c) => {
