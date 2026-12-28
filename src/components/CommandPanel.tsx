@@ -3,6 +3,7 @@ import {
   Compass,
   Crown,
   Edit3,
+  Lock,
   Search,
   Shield,
   Swords,
@@ -47,7 +48,15 @@ export const CommandPanel: React.FC<CommandPanelProps> = ({
   const [draftName, setDraftName] = useState(currentPlayer.displayName);
   const [draftColor, setDraftColor] = useState(currentPlayer.color);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [countrySearch, setCountrySearch] = useState('');
+
+  const takenColorsByOthers: Record<string, string> = {};
+  for (const p of players) {
+    if (p.uid !== currentPlayer.uid) {
+      takenColorsByOthers[p.color.trim().toUpperCase()] = p.displayName;
+    }
+  }
 
   const toggleSound = () => {
     const next = !muted;
@@ -78,11 +87,26 @@ export const CommandPanel: React.FC<CommandPanelProps> = ({
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (draftName.trim().length < 2) return;
+    if (draftName.trim().length < 2) {
+      setProfileError('Takma ad / ekip adı en az 2 karakter olmalıdır.');
+      return;
+    }
+    if (takenColorsByOthers[draftColor.toUpperCase()]) {
+      setProfileError('Bu renk başka bir ekip tarafından kullanılıyor.');
+      return;
+    }
+    setProfileError(null);
     setSavingProfile(true);
     try {
-      await onUpdateProfile(draftName.trim(), draftColor);
+      await onUpdateProfile(draftName.trim(), draftColor.toUpperCase());
       setEditingProfile(false);
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : 'Profil güncellenemedi.';
+      const cleaned = raw
+        .replace(/^\[CONVEX[^\]]*\]\s*/i, '')
+        .replace(/^Uncaught Error:\s*/i, '')
+        .split('\n')[0];
+      setProfileError(cleaned || 'Profil güncellenemedi.');
     } finally {
       setSavingProfile(false);
     }
@@ -160,6 +184,7 @@ export const CommandPanel: React.FC<CommandPanelProps> = ({
               onClick={() => {
                 setDraftName(currentPlayer.displayName);
                 setDraftColor(currentPlayer.color);
+                setProfileError(null);
                 setEditingProfile((v) => !v);
               }}
               aria-label="Komutan profilini düzenle"
@@ -188,33 +213,59 @@ export const CommandPanel: React.FC<CommandPanelProps> = ({
               maxLength={28}
               className="w-full px-3 py-1.5 rounded-md bg-[#09121D] border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-400"
             />
-            <div className="flex items-center gap-1.5">
-              {EMPIRE_COLORS.map((c) => (
-                <button
-                  key={c.hex}
-                  type="button"
-                  onClick={() => setDraftColor(c.hex)}
-                  aria-label={c.name}
-                  className={`w-6 h-6 rounded-sm border-2 ${
-                    draftColor === c.hex ? 'border-white' : 'border-transparent'
-                  }`}
-                  style={{ backgroundColor: c.hex }}
-                />
-              ))}
+            <div className="grid grid-cols-8 gap-1.5 p-2 rounded-md bg-[#09121D] border border-slate-800">
+              {EMPIRE_COLORS.map((c) => {
+                const ownerName = takenColorsByOthers[c.hex.toUpperCase()];
+                const isTaken = Boolean(ownerName);
+                const active = !isTaken && draftColor.toUpperCase() === c.hex.toUpperCase();
+                return (
+                  <button
+                    key={c.hex}
+                    type="button"
+                    disabled={isTaken}
+                    title={isTaken ? `${c.name} — ${ownerName} kullanıyor` : c.name}
+                    onClick={() => {
+                      if (!isTaken) {
+                        setDraftColor(c.hex);
+                        setProfileError(null);
+                      }
+                    }}
+                    aria-label={isTaken ? `${c.name} (alınmış)` : c.name}
+                    className={`h-6 rounded-xs border-2 flex items-center justify-center transition-all ${
+                      isTaken
+                        ? 'border-transparent opacity-25 cursor-not-allowed'
+                        : active
+                          ? 'border-white scale-105 cursor-pointer'
+                          : 'border-transparent hover:scale-105 cursor-pointer'
+                    }`}
+                    style={{ backgroundColor: c.hex }}
+                  >
+                    {isTaken ? (
+                      <Lock className="w-3 h-3 text-slate-950/90" />
+                    ) : active ? (
+                      <Check className="w-3 h-3 text-white stroke-[3]" />
+                    ) : null}
+                  </button>
+                );
+              })}
             </div>
+            {profileError && <p className="text-xs text-rose-400">{profileError}</p>}
             <div className="flex items-center gap-2">
               <button
                 type="submit"
                 disabled={savingProfile}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-amber-500 text-slate-950 text-xs font-semibold hover:bg-amber-400 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-amber-500 text-slate-950 text-xs font-semibold hover:bg-amber-400 transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
                 {savingProfile ? 'Kaydediliyor...' : 'Kaydet'}
               </button>
               <button
                 type="button"
-                onClick={() => setEditingProfile(false)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-slate-800 text-slate-300 text-xs font-medium hover:text-white transition-colors whitespace-nowrap"
+                onClick={() => {
+                  setEditingProfile(false);
+                  setProfileError(null);
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-slate-800 text-slate-300 text-xs font-medium hover:text-white transition-colors whitespace-nowrap cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
                 Vazgeç

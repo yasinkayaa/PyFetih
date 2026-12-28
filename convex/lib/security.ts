@@ -127,7 +127,8 @@ export function sanitizeDisplayName(raw: string): string {
 }
 
 export function sanitizeColor(raw: string): string {
-  return HEX_COLOR_RE.test(raw) ? raw : '#D97706';
+  const cleaned = raw.trim().toUpperCase();
+  return HEX_COLOR_RE.test(cleaned) ? cleaned : '#D97706';
 }
 
 export function assertValidCountryId(raw: string): string {

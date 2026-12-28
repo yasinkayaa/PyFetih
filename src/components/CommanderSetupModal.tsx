@@ -1,16 +1,28 @@
-import React, { useMemo, useState } from 'react';
-import { Flag, Search } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check, Flag, Lock, Search } from 'lucide-react';
 import { EMPIRE_COLORS, WORLD_COUNTRIES } from '../data/worldCountries';
-import type { TerritoryDoc } from '../types/game';
+import type { PlayerProfile, TerritoryDoc } from '../types/game';
 
 interface CommanderSetupModalProps {
   defaultName: string;
+  players: PlayerProfile[];
   territories: Record<string, TerritoryDoc>;
   onSubmit: (data: { displayName: string; color: string; startingCountryId: string }) => Promise<void>;
 }
 
+function cleanError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : 'Kayıt sırasında bir hata oluştu.';
+  return (
+    raw
+      .replace(/^\[CONVEX[^\]]*\]\s*/i, '')
+      .replace(/^Uncaught Error:\s*/i, '')
+      .split('\n')[0] || 'Kayıt sırasında bir hata oluştu. Lütfen tekrar dene.'
+  );
+}
+
 export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
   defaultName,
+  players,
   territories,
   onSubmit,
 }) => {
@@ -19,19 +31,48 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
     [territories]
   );
 
+  const takenColors = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const p of players) {
+      map[p.color.trim().toUpperCase()] = p.displayName;
+    }
+    return map;
+  }, [players]);
+
+  const availableColors = useMemo(
+    () => EMPIRE_COLORS.filter((c) => !takenColors[c.hex.toUpperCase()]),
+    [takenColors]
+  );
+
   const defaultCountry = useMemo(() => {
     const tur = unclaimedCountries.find((c) => c.id === 'TUR');
     if (tur) return tur.id;
     return unclaimedCountries[0]?.id ?? 'TUR';
   }, [unclaimedCountries]);
 
-  const [displayName, setDisplayName] = useState(defaultName.slice(0, 24) || 'Komutan');
-  const [color, setColor] = useState<string>(EMPIRE_COLORS[0].hex);
+  const [displayName, setDisplayName] = useState(defaultName.slice(0, 28) || 'Komutan');
+  const [color, setColor] = useState<string>(
+    () => availableColors[0]?.hex ?? EMPIRE_COLORS[0].hex
+  );
   const [countryId, setCountryId] = useState<string>(defaultCountry);
   const [continentFilter, setContinentFilter] = useState<string>('Tümü');
   const [searchQuery, setSearchQuery] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // If someone else claims the currently selected color live, switch to the next free color
+  useEffect(() => {
+    if (takenColors[color.toUpperCase()]) {
+      if (availableColors[0]) {
+        setColor(availableColors[0].hex);
+      }
+    }
+  }, [takenColors, color, availableColors]);
+
+  const selectedColorMeta = useMemo(
+    () => EMPIRE_COLORS.find((c) => c.hex.toUpperCase() === color.toUpperCase()),
+    [color]
+  );
 
   const continents = ['Tümü', 'Avrupa', 'Asya', 'Kuzey Amerika', 'Güney Amerika', 'Afrika', 'Okyanusya'];
 
@@ -48,7 +89,11 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
     e.preventDefault();
     const trimmed = displayName.trim();
     if (trimmed.length < 2) {
-      setErrorMsg('Komutan adı en az 2 karakter olmalıdır.');
+      setErrorMsg('Takma ad / ekip adı en az 2 karakter olmalıdır.');
+      return;
+    }
+    if (takenColors[color.toUpperCase()]) {
+      setErrorMsg('Seçtiğin renk başka bir ekip tarafından alındı. Lütfen müsait bir renk seç.');
       return;
     }
     setErrorMsg(null);
@@ -56,11 +101,11 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
     try {
       await onSubmit({
         displayName: trimmed,
-        color,
+        color: color.toUpperCase(),
         startingCountryId: countryId,
       });
-    } catch {
-      setErrorMsg('Kayıt sırasında bir hata oluştu. Lütfen tekrar dene.');
+    } catch (err) {
+      setErrorMsg(cleanError(err));
     } finally {
       setSubmitting(false);
     }
@@ -85,7 +130,7 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
             </h2>
           </div>
           <p className="text-sm text-slate-300">
-            Dünyadaki {WORLD_COUNTRIES.length} ülkeden dilediğini başlangıç başkentin olarak seçip haritaya katıl.
+            Benzersiz sancak rengini ve {WORLD_COUNTRIES.length} ülkeden başlangıç başkentini seçip haritaya katıl.
           </p>
         </div>
 
@@ -106,27 +151,65 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
           />
         </div>
 
-        {/* Empire Color */}
+        {/* Unique Empire Color Palette */}
         <div className="space-y-2">
-          <span className="block text-sm font-medium text-slate-200">Sancak Rengi</span>
-          <div className="grid grid-cols-4 sm:grid-cols-8 gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-medium text-slate-200">
+              Sancak Rengi ({availableColors.length}/{EMPIRE_COLORS.length} müsait)
+            </span>
+            {selectedColorMeta && !takenColors[color.toUpperCase()] && (
+              <span className="inline-flex items-center gap-1.5 text-xs text-slate-300">
+                <span
+                  className="w-2.5 h-2.5 rounded-xs border border-white/30"
+                  style={{ backgroundColor: selectedColorMeta.hex }}
+                />
+                {selectedColorMeta.name}
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-8 gap-2 p-2.5 rounded-lg bg-[#09121D] border border-slate-800">
             {EMPIRE_COLORS.map((swatch) => {
-              const active = color === swatch.hex;
+              const ownerName = takenColors[swatch.hex.toUpperCase()];
+              const isTaken = Boolean(ownerName);
+              const active = !isTaken && color.toUpperCase() === swatch.hex.toUpperCase();
               return (
                 <button
                   key={swatch.hex}
                   type="button"
-                  title={swatch.name}
-                  onClick={() => setColor(swatch.hex)}
-                  className={`h-10 rounded-lg border-2 transition-transform ${
-                    active ? 'border-white scale-105' : 'border-transparent hover:scale-105'
+                  disabled={isTaken}
+                  title={
+                    isTaken
+                      ? `${swatch.name} — ${ownerName} tarafından alındı`
+                      : swatch.name
+                  }
+                  onClick={() => {
+                    if (!isTaken) {
+                      setColor(swatch.hex);
+                      setErrorMsg(null);
+                    }
+                  }}
+                  className={`h-8 rounded-md border-2 flex items-center justify-center transition-all ${
+                    isTaken
+                      ? 'border-transparent opacity-25 cursor-not-allowed'
+                      : active
+                        ? 'border-white scale-105 ring-2 ring-white/35 cursor-pointer'
+                        : 'border-transparent hover:scale-105 cursor-pointer'
                   }`}
                   style={{ backgroundColor: swatch.hex }}
-                  aria-label={swatch.name}
-                />
+                  aria-label={isTaken ? `${swatch.name} (alınmış)` : swatch.name}
+                >
+                  {isTaken ? (
+                    <Lock className="w-3.5 h-3.5 text-slate-950/90 drop-shadow-xs" />
+                  ) : active ? (
+                    <Check className="w-4 h-4 text-white drop-shadow-xs stroke-[3]" />
+                  ) : null}
+                </button>
               );
             })}
           </div>
+          <p className="text-[11px] text-slate-400">
+            Kilitli renkler başka ekipler tarafından seçilmiştir ve tekrar seçilemez.
+          </p>
         </div>
 
         {/* Starting Country Selection with Search + Continent Filter */}
@@ -165,7 +248,7 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
             ))}
           </div>
 
-          <div className="max-h-48 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-2 p-2 rounded-lg bg-[#09121D] border border-slate-800">
+          <div className="max-h-44 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-2 p-2 rounded-lg bg-[#09121D] border border-slate-800">
             {filteredCountries.length === 0 ? (
               <p className="col-span-full text-xs text-slate-400 py-4 text-center">
                 Aramana uygun boş ülke bulunamadı.
@@ -197,8 +280,8 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
         <div className="flex justify-end pt-1">
           <button
             type="submit"
-            disabled={submitting}
-            className="px-6 py-2.5 rounded-lg bg-amber-500 text-slate-950 font-semibold text-sm hover:bg-amber-400 disabled:opacity-60 transition-colors whitespace-nowrap"
+            disabled={submitting || availableColors.length === 0}
+            className="px-6 py-2.5 rounded-lg bg-amber-500 text-slate-950 font-semibold text-sm hover:bg-amber-400 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
           >
             {submitting ? 'Başkent Kuruluyor...' : 'Haritaya Katıl ve Başkenti Kur'}
           </button>

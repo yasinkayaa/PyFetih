@@ -490,6 +490,7 @@ function ConnectedApp() {
       {session && dataLoaded && !currentPlayer && activeTab !== 'admin' && (
         <CommanderSetupModal
           defaultName={session.defaultName}
+          players={players}
           territories={territories}
           onSubmit={handleRegisterCommander}
         />
