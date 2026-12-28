@@ -15,7 +15,7 @@ export const getWorldSnapshot = queryGeneric({
     const auth = await requireAuthenticatedUser(ctx.db, args.sessionToken);
 
     const [playersRaw, territoriesRaw, battlesRaw] = await Promise.all([
-      ctx.db.query('players').take(250),
+      ctx.db.query('players').take(1000),
       ctx.db.query('territories').take(250),
       ctx.db.query('battles').withIndex('by_created_at').order('desc').take(50),
     ]);
@@ -103,16 +103,6 @@ export const registerCommander = mutationGeneric({
       .unique();
 
     if (existingPlayer) return;
-
-    const allPlayers = await ctx.db.query('players').collect();
-    const colorTakenBy = allPlayers.find(
-      (p) => String(p.uid) !== uid && String(p.color).trim().toUpperCase() === color
-    );
-    if (colorTakenBy) {
-      throw new Error(
-        `Bu renk zaten "${String(colorTakenBy.displayName)}" tarafından seçildi. Lütfen müsait bir renk seç.`
-      );
-    }
 
     const existingTerritory = await ctx.db
       .query('territories')
@@ -345,16 +335,6 @@ export const updateCommanderProfile = mutationGeneric({
 
     if (!player) {
       throw new Error('Komutan profili bulunamadı.');
-    }
-
-    const allPlayers = await ctx.db.query('players').collect();
-    const colorTakenBy = allPlayers.find(
-      (p) => String(p.uid) !== uid && String(p.color).trim().toUpperCase() === color
-    );
-    if (colorTakenBy) {
-      throw new Error(
-        `Bu renk zaten "${String(colorTakenBy.displayName)}" tarafından kullanılıyor. Lütfen başka bir renk seç.`
-      );
     }
 
     const now = Date.now();

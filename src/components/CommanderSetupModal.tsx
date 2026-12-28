@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Flag, Lock, Search } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Check, Flag, Search } from 'lucide-react';
 import { EMPIRE_COLORS, WORLD_COUNTRIES } from '../data/worldCountries';
 import type { PlayerProfile, TerritoryDoc } from '../types/game';
 
@@ -31,18 +31,28 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
     [territories]
   );
 
-  const takenColors = useMemo(() => {
-    const map: Record<string, string> = {};
+  const colorUsageCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
     for (const p of players) {
-      map[p.color.trim().toUpperCase()] = p.displayName;
+      const hex = p.color.trim().toUpperCase();
+      counts[hex] = (counts[hex] ?? 0) + 1;
     }
-    return map;
+    return counts;
   }, [players]);
 
-  const availableColors = useMemo(
-    () => EMPIRE_COLORS.filter((c) => !takenColors[c.hex.toUpperCase()]),
-    [takenColors]
-  );
+  // Suggest the least-used color by default so teams naturally spread across the 32 colors
+  const suggestedColor = useMemo(() => {
+    let bestHex: string = EMPIRE_COLORS[0].hex;
+    let lowestCount = Number.POSITIVE_INFINITY;
+    for (const swatch of EMPIRE_COLORS) {
+      const count = colorUsageCounts[swatch.hex.toUpperCase()] ?? 0;
+      if (count < lowestCount) {
+        lowestCount = count;
+        bestHex = swatch.hex;
+      }
+    }
+    return bestHex;
+  }, [colorUsageCounts]);
 
   const defaultCountry = useMemo(() => {
     const tur = unclaimedCountries.find((c) => c.id === 'TUR');
@@ -51,23 +61,12 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
   }, [unclaimedCountries]);
 
   const [displayName, setDisplayName] = useState(defaultName.slice(0, 28) || 'Komutan');
-  const [color, setColor] = useState<string>(
-    () => availableColors[0]?.hex ?? EMPIRE_COLORS[0].hex
-  );
+  const [color, setColor] = useState<string>(() => suggestedColor);
   const [countryId, setCountryId] = useState<string>(defaultCountry);
   const [continentFilter, setContinentFilter] = useState<string>('Tümü');
   const [searchQuery, setSearchQuery] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  // If someone else claims the currently selected color live, switch to the next free color
-  useEffect(() => {
-    if (takenColors[color.toUpperCase()]) {
-      if (availableColors[0]) {
-        setColor(availableColors[0].hex);
-      }
-    }
-  }, [takenColors, color, availableColors]);
 
   const selectedColorMeta = useMemo(
     () => EMPIRE_COLORS.find((c) => c.hex.toUpperCase() === color.toUpperCase()),
@@ -90,10 +89,6 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
     const trimmed = displayName.trim();
     if (trimmed.length < 2) {
       setErrorMsg('Takma ad / ekip adı en az 2 karakter olmalıdır.');
-      return;
-    }
-    if (takenColors[color.toUpperCase()]) {
-      setErrorMsg('Seçtiğin renk başka bir ekip tarafından alındı. Lütfen müsait bir renk seç.');
       return;
     }
     setErrorMsg(null);
@@ -130,7 +125,7 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
             </h2>
           </div>
           <p className="text-sm text-slate-300">
-            Benzersiz sancak rengini ve {WORLD_COUNTRIES.length} ülkeden başlangıç başkentini seçip haritaya katıl.
+            32 renkli paletten sancak rengini ve {WORLD_COUNTRIES.length} ülkeden başlangıç başkentini seçip haritaya katıl.
           </p>
         </div>
 
@@ -151,13 +146,13 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
           />
         </div>
 
-        {/* Unique Empire Color Palette */}
+        {/* 32-Color Empire Palette (all freely selectable) */}
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-medium text-slate-200">
-              Sancak Rengi ({availableColors.length}/{EMPIRE_COLORS.length} müsait)
+              Sancak Rengi ({EMPIRE_COLORS.length} Renk)
             </span>
-            {selectedColorMeta && !takenColors[color.toUpperCase()] && (
+            {selectedColorMeta && (
               <span className="inline-flex items-center gap-1.5 text-xs text-slate-300">
                 <span
                   className="w-2.5 h-2.5 rounded-xs border border-white/30"
@@ -169,47 +164,36 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
           </div>
           <div className="grid grid-cols-8 gap-2 p-2.5 rounded-lg bg-[#09121D] border border-slate-800">
             {EMPIRE_COLORS.map((swatch) => {
-              const ownerName = takenColors[swatch.hex.toUpperCase()];
-              const isTaken = Boolean(ownerName);
-              const active = !isTaken && color.toUpperCase() === swatch.hex.toUpperCase();
+              const usageCount = colorUsageCounts[swatch.hex.toUpperCase()] ?? 0;
+              const active = color.toUpperCase() === swatch.hex.toUpperCase();
               return (
                 <button
                   key={swatch.hex}
                   type="button"
-                  disabled={isTaken}
                   title={
-                    isTaken
-                      ? `${swatch.name} — ${ownerName} tarafından alındı`
+                    usageCount > 0
+                      ? `${swatch.name} (${usageCount} ekip kullanıyor)`
                       : swatch.name
                   }
                   onClick={() => {
-                    if (!isTaken) {
-                      setColor(swatch.hex);
-                      setErrorMsg(null);
-                    }
+                    setColor(swatch.hex);
+                    setErrorMsg(null);
                   }}
-                  className={`h-8 rounded-md border-2 flex items-center justify-center transition-all ${
-                    isTaken
-                      ? 'border-transparent opacity-25 cursor-not-allowed'
-                      : active
-                        ? 'border-white scale-105 ring-2 ring-white/35 cursor-pointer'
-                        : 'border-transparent hover:scale-105 cursor-pointer'
+                  className={`h-8 rounded-md border-2 flex items-center justify-center transition-all cursor-pointer ${
+                    active
+                      ? 'border-white scale-105 ring-2 ring-white/35'
+                      : 'border-transparent hover:scale-105'
                   }`}
                   style={{ backgroundColor: swatch.hex }}
-                  aria-label={isTaken ? `${swatch.name} (alınmış)` : swatch.name}
+                  aria-label={swatch.name}
                 >
-                  {isTaken ? (
-                    <Lock className="w-3.5 h-3.5 text-slate-950/90 drop-shadow-xs" />
-                  ) : active ? (
+                  {active ? (
                     <Check className="w-4 h-4 text-white drop-shadow-xs stroke-[3]" />
                   ) : null}
                 </button>
               );
             })}
           </div>
-          <p className="text-[11px] text-slate-400">
-            Kilitli renkler başka ekipler tarafından seçilmiştir ve tekrar seçilemez.
-          </p>
         </div>
 
         {/* Starting Country Selection with Search + Continent Filter */}
@@ -280,7 +264,7 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
         <div className="flex justify-end pt-1">
           <button
             type="submit"
-            disabled={submitting || availableColors.length === 0}
+            disabled={submitting}
             className="px-6 py-2.5 rounded-lg bg-amber-500 text-slate-950 font-semibold text-sm hover:bg-amber-400 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
           >
             {submitting ? 'Başkent Kuruluyor...' : 'Haritaya Katıl ve Başkenti Kur'}

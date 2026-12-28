@@ -10,8 +10,8 @@ export const getOverview = queryGeneric({
     await requireAdminUser(ctx.db, args.sessionToken);
 
     const [usersRaw, playersRaw, territoriesRaw, battlesRaw] = await Promise.all([
-      ctx.db.query('users').take(300),
-      ctx.db.query('players').take(300),
+      ctx.db.query('users').take(1000),
+      ctx.db.query('players').take(1000),
       ctx.db.query('territories').take(250),
       ctx.db.query('battles').take(1000),
     ]);

@@ -3,7 +3,6 @@ import {
   Compass,
   Crown,
   Edit3,
-  Lock,
   Search,
   Shield,
   Swords,
@@ -51,13 +50,6 @@ export const CommandPanel: React.FC<CommandPanelProps> = ({
   const [profileError, setProfileError] = useState<string | null>(null);
   const [countrySearch, setCountrySearch] = useState('');
 
-  const takenColorsByOthers: Record<string, string> = {};
-  for (const p of players) {
-    if (p.uid !== currentPlayer.uid) {
-      takenColorsByOthers[p.color.trim().toUpperCase()] = p.displayName;
-    }
-  }
-
   const toggleSound = () => {
     const next = !muted;
     setMuted(next);
@@ -89,10 +81,6 @@ export const CommandPanel: React.FC<CommandPanelProps> = ({
     e.preventDefault();
     if (draftName.trim().length < 2) {
       setProfileError('Takma ad / ekip adı en az 2 karakter olmalıdır.');
-      return;
-    }
-    if (takenColorsByOthers[draftColor.toUpperCase()]) {
-      setProfileError('Bu renk başka bir ekip tarafından kullanılıyor.');
       return;
     }
     setProfileError(null);
@@ -215,36 +203,25 @@ export const CommandPanel: React.FC<CommandPanelProps> = ({
             />
             <div className="grid grid-cols-8 gap-1.5 p-2 rounded-md bg-[#09121D] border border-slate-800">
               {EMPIRE_COLORS.map((c) => {
-                const ownerName = takenColorsByOthers[c.hex.toUpperCase()];
-                const isTaken = Boolean(ownerName);
-                const active = !isTaken && draftColor.toUpperCase() === c.hex.toUpperCase();
+                const active = draftColor.toUpperCase() === c.hex.toUpperCase();
                 return (
                   <button
                     key={c.hex}
                     type="button"
-                    disabled={isTaken}
-                    title={isTaken ? `${c.name} — ${ownerName} kullanıyor` : c.name}
+                    title={c.name}
                     onClick={() => {
-                      if (!isTaken) {
-                        setDraftColor(c.hex);
-                        setProfileError(null);
-                      }
+                      setDraftColor(c.hex);
+                      setProfileError(null);
                     }}
-                    aria-label={isTaken ? `${c.name} (alınmış)` : c.name}
-                    className={`h-6 rounded-xs border-2 flex items-center justify-center transition-all ${
-                      isTaken
-                        ? 'border-transparent opacity-25 cursor-not-allowed'
-                        : active
-                          ? 'border-white scale-105 cursor-pointer'
-                          : 'border-transparent hover:scale-105 cursor-pointer'
+                    aria-label={c.name}
+                    className={`h-6 rounded-xs border-2 flex items-center justify-center transition-all cursor-pointer ${
+                      active
+                        ? 'border-white scale-105'
+                        : 'border-transparent hover:scale-105'
                     }`}
                     style={{ backgroundColor: c.hex }}
                   >
-                    {isTaken ? (
-                      <Lock className="w-3 h-3 text-slate-950/90" />
-                    ) : active ? (
-                      <Check className="w-3 h-3 text-white stroke-[3]" />
-                    ) : null}
+                    {active ? <Check className="w-3 h-3 text-white stroke-[3]" /> : null}
                   </button>
                 );
               })}
