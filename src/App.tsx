@@ -17,8 +17,9 @@ import { LeaderboardView } from './components/LeaderboardView';
 import { BattleLogView } from './components/BattleLogView';
 import { HowToPlayView } from './components/HowToPlayView';
 import { AuthPanel, ConvexSetupNotice } from './components/AuthPanel';
+import { AdminPanelView } from './components/AdminPanelView';
 
-type ActiveTab = 'map' | 'leaderboard' | 'log' | 'rules';
+type ActiveTab = 'map' | 'leaderboard' | 'log' | 'rules' | 'admin';
 
 function UnconfiguredShell() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('map');
@@ -164,6 +165,7 @@ function ConnectedApp() {
   const players = world?.players ?? [];
   const territories = world?.territories ?? {};
   const battles = world?.battles ?? [];
+  const isAdmin = Boolean(world?.isAdmin ?? session?.isAdmin);
   const dataLoaded = Boolean(session && world !== undefined);
   const uid = session?.uid ?? null;
 
@@ -283,6 +285,7 @@ function ConnectedApp() {
                 { id: 'leaderboard', label: 'Sıralama' },
                 { id: 'log', label: 'Savaş Günlüğü' },
                 { id: 'rules', label: 'Nasıl Oynanır' },
+                ...(isAdmin ? [{ id: 'admin' as const, label: 'Yönetim' }] : []),
               ] as const)
             : ([
                 { id: 'map', label: 'Harita' },
@@ -338,6 +341,7 @@ function ConnectedApp() {
               { id: 'leaderboard', label: 'Sıralama' },
               { id: 'log', label: 'Günlük' },
               { id: 'rules', label: 'Kurallar' },
+              ...(isAdmin ? [{ id: 'admin' as const, label: 'Yönetim' }] : []),
             ] as const)
           : ([
               { id: 'map', label: 'Harita' },
@@ -473,11 +477,17 @@ function ConnectedApp() {
               <HowToPlayView onStartPlaying={() => setActiveTab('map')} />
             </div>
           )}
+
+          {activeTab === 'admin' && isAdmin && session && uid && (
+            <div className="flex-1 overflow-y-auto">
+              <AdminPanelView sessionToken={session.sessionToken} currentUid={uid} />
+            </div>
+          )}
         </main>
       )}
 
       {/* First-Time Commander Onboarding Modal */}
-      {session && dataLoaded && !currentPlayer && (
+      {session && dataLoaded && !currentPlayer && activeTab !== 'admin' && (
         <CommanderSetupModal
           defaultName={session.defaultName}
           territories={territories}

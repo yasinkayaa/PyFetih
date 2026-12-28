@@ -112,10 +112,24 @@ export function assertValidCountryId(raw: string): string {
   return id;
 }
 
+declare const process: { env?: Record<string, string | undefined> } | undefined;
+
+export function isAdminEmail(email: string): boolean {
+  const raw = typeof process !== 'undefined' ? process?.env?.ADMIN_EMAIL : undefined;
+  if (!raw) return false;
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return false;
+  const allowlist = raw
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+  return allowlist.includes(normalized);
+}
+
 export async function requireAuthenticatedUser(
   db: GenericDatabaseReader<GenericDataModel>,
   sessionToken: string
-): Promise<{ uid: string; sessionId: string }> {
+): Promise<{ uid: string; email: string; isAdmin: boolean; sessionId: string }> {
   if (!sessionToken || sessionToken.length < 32 || sessionToken.length > 128) {
     throw new Error('Oturum doğrulanamadı. Lütfen tekrar giriş yap.');
   }
@@ -130,8 +144,36 @@ export async function requireAuthenticatedUser(
     throw new Error('Oturum süresi dolmuş. Lütfen tekrar giriş yap.');
   }
 
+  const userId = db.normalizeId('users', String(session.userId));
+  if (!userId) {
+    throw new Error('Kullanıcı hesabı bulunamadı. Lütfen tekrar giriş yap.');
+  }
+
+  const user = await db.get(userId);
+  if (!user) {
+    throw new Error('Kullanıcı hesabı bulunamadı. Lütfen tekrar giriş yap.');
+  }
+
+  const email = String(user.email ?? '').trim().toLowerCase();
   return {
-    uid: String(session.userId),
+    uid: String(user._id),
+    email,
+    isAdmin: isAdminEmail(email),
     sessionId: String(session._id),
+  };
+}
+
+export async function requireAdminUser(
+  db: GenericDatabaseReader<GenericDataModel>,
+  sessionToken: string
+): Promise<{ uid: string; email: string; sessionId: string }> {
+  const auth = await requireAuthenticatedUser(db, sessionToken);
+  if (!auth.isAdmin) {
+    throw new Error('Bu işlem için yönetici yetkisi gerekiyor.');
+  }
+  return {
+    uid: auth.uid,
+    email: auth.email,
+    sessionId: auth.sessionId,
   };
 }

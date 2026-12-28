@@ -12,7 +12,7 @@ export const getWorldSnapshot = queryGeneric({
     sessionToken: v.string(),
   },
   handler: async (ctx, args) => {
-    await requireAuthenticatedUser(ctx.db, args.sessionToken);
+    const auth = await requireAuthenticatedUser(ctx.db, args.sessionToken);
 
     const [playersRaw, territoriesRaw, battlesRaw] = await Promise.all([
       ctx.db.query('players').take(250),
@@ -80,7 +80,7 @@ export const getWorldSnapshot = queryGeneric({
       createdAt: Number(b.createdAt),
     }));
 
-    return { players, territories, battles };
+    return { players, territories, battles, isAdmin: auth.isAdmin };
   },
 });
 

@@ -32,12 +32,38 @@ export interface AuthSessionResult {
   sessionToken: string;
   uid: string;
   defaultName: string;
+  isAdmin: boolean;
 }
 
 export interface WorldSnapshot {
   players: PlayerProfile[];
   territories: Record<string, TerritoryDoc>;
   battles: BattleDoc[];
+  isAdmin: boolean;
+}
+
+export interface AdminUserSummary {
+  uid: string;
+  email: string;
+  isAdmin: boolean;
+  createdAt: number;
+  hasCommander: boolean;
+  displayName: string | null;
+  color: string | null;
+  territoryCount: number;
+  level: number;
+  wins: number;
+  losses: number;
+}
+
+export interface AdminOverview {
+  users: AdminUserSummary[];
+  stats: {
+    totalUsers: number;
+    totalCommanders: number;
+    totalTerritories: number;
+    totalBattles: number;
+  };
 }
 
 export const convexApi = {
@@ -56,7 +82,7 @@ export const convexApi = {
     me: makeFunctionReference<
       'query',
       { sessionToken: string },
-      { uid: string; defaultName: string } | null
+      { uid: string; defaultName: string; isAdmin: boolean } | null
     >('auth:me'),
   },
   game: {
@@ -96,5 +122,27 @@ export const convexApi = {
       },
       void
     >('game:updateCommanderProfile'),
+  },
+  admin: {
+    getOverview: makeFunctionReference<
+      'query',
+      { sessionToken: string },
+      AdminOverview
+    >('admin:getOverview'),
+    deleteUser: makeFunctionReference<
+      'mutation',
+      { sessionToken: string; targetUid: string },
+      { deletedEmail: string; freedTerritories: number }
+    >('admin:deleteUser'),
+    resetWorld: makeFunctionReference<
+      'mutation',
+      { sessionToken: string; deleteNonAdminUsers: boolean },
+      {
+        clearedTerritories: number;
+        clearedBattles: number;
+        clearedPlayers: number;
+        deletedUsers: number;
+      }
+    >('admin:resetWorld'),
   },
 } as const;

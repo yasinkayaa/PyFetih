@@ -4,6 +4,7 @@ import {
   generateRandomHex,
   getSessionExpiry,
   hashPassword,
+  isAdminEmail,
   normalizeEmail,
   sha256Hex,
   verifyPassword,
@@ -51,6 +52,7 @@ export const signUp = mutationGeneric({
       sessionToken,
       uid: String(userId),
       defaultName: email.split('@')[0].slice(0, 24) || 'Komutan',
+      isAdmin: isAdminEmail(email),
     };
   },
 });
@@ -98,6 +100,7 @@ export const signIn = mutationGeneric({
       sessionToken,
       uid: String(user._id),
       defaultName: email.split('@')[0].slice(0, 24) || 'Komutan',
+      isAdmin: isAdminEmail(email),
     };
   },
 });
@@ -143,6 +146,7 @@ export const me = queryGeneric({
     return {
       uid: String(user._id),
       defaultName: emailStr.split('@')[0].slice(0, 24) || 'Komutan',
+      isAdmin: isAdminEmail(emailStr),
     };
   },
 });
