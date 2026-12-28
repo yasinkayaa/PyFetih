@@ -92,7 +92,7 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
         {/* Display Name */}
         <div className="space-y-1.5">
           <label htmlFor="commander-name" className="block text-sm font-medium text-slate-200">
-            Komutan Adı
+            Takma Ad / Ekip Adı (Haritada Görünecek Ad)
           </label>
           <input
             id="commander-name"
@@ -101,7 +101,7 @@ export const CommanderSetupModal: React.FC<CommanderSetupModalProps> = ({
             onChange={(e) => setDisplayName(e.target.value)}
             maxLength={28}
             required
-            placeholder="Örn: PythonFatihi"
+            placeholder="Örn: Python Kartalları"
             className="w-full px-3.5 py-2.5 rounded-lg bg-[#09121D] border border-slate-700 text-white placeholder:text-slate-500 text-sm focus:outline-none focus:border-amber-400"
           />
         </div>

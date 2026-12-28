@@ -1,6 +1,6 @@
 import { mutationGeneric, queryGeneric } from 'convex/server';
 import { v } from 'convex/values';
-import { isAdminEmail, requireAdminUser } from './lib/security';
+import { isAdminIdentifier, requireAdminUser } from './lib/security';
 
 export const getOverview = queryGeneric({
   args: {
@@ -30,12 +30,17 @@ export const getOverview = queryGeneric({
     const users = usersRaw
       .map((u) => {
         const uid = String(u._id);
-        const email = String(u.email ?? '');
+        const email = typeof u.email === 'string' ? u.email : '';
+        const username = typeof u.username === 'string' ? u.username : '';
+        const nickname = typeof u.nickname === 'string' ? u.nickname : '';
+        const memberNames = typeof u.memberNames === 'string' ? u.memberNames : '';
         const player = playerByUid.get(uid);
         return {
           uid,
           email,
-          isAdmin: isAdminEmail(email),
+          nickname,
+          memberNames,
+          isAdmin: isAdminIdentifier([email, username, nickname]),
           createdAt: Number(u.createdAt ?? 0),
           hasCommander: Boolean(player),
           displayName: player ? String(player.displayName) : null,
@@ -82,8 +87,10 @@ export const deleteUser = mutationGeneric({
       throw new Error('Kullanıcı zaten silinmiş.');
     }
 
-    const targetEmail = String(targetUser.email ?? '');
-    if (isAdminEmail(targetEmail)) {
+    const targetEmail = typeof targetUser.email === 'string' ? targetUser.email : '';
+    const targetUsername = typeof targetUser.username === 'string' ? targetUser.username : '';
+    const targetNickname = typeof targetUser.nickname === 'string' ? targetUser.nickname : '';
+    if (isAdminIdentifier([targetEmail, targetUsername, targetNickname])) {
       throw new Error('Yönetici yetkisine sahip bir hesap buradan silinemez.');
     }
 
@@ -118,7 +125,7 @@ export const deleteUser = mutationGeneric({
     await ctx.db.delete(targetUserId);
 
     return {
-      deletedEmail: targetEmail,
+      deletedLabel: targetNickname || targetEmail || 'Kullanıcı',
       freedTerritories: ownedTerritories.length,
     };
   },
@@ -153,8 +160,10 @@ export const resetWorld = mutationGeneric({
       const allUsers = await ctx.db.query('users').collect();
       for (const user of allUsers) {
         const uid = String(user._id);
-        const email = String(user.email ?? '');
-        if (uid === admin.uid || isAdminEmail(email)) {
+        const email = typeof user.email === 'string' ? user.email : '';
+        const username = typeof user.username === 'string' ? user.username : '';
+        const nickname = typeof user.nickname === 'string' ? user.nickname : '';
+        if (uid === admin.uid || isAdminIdentifier([email, username, nickname])) {
           continue;
         }
         const sessions = await ctx.db

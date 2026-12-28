@@ -4,36 +4,57 @@ import {
   generateRandomHex,
   getSessionExpiry,
   hashPassword,
-  isAdminEmail,
-  normalizeEmail,
+  isAdminIdentifier,
+  normalizeLoginKey,
+  sanitizeMemberNames,
+  sanitizeNickname,
   sha256Hex,
   verifyPassword,
 } from './lib/security';
 
 export const signUp = mutationGeneric({
   args: {
-    email: v.string(),
+    memberNames: v.string(),
+    nickname: v.string(),
     password: v.string(),
   },
   handler: async (ctx, args) => {
-    const email = normalizeEmail(args.email);
+    const memberNames = sanitizeMemberNames(args.memberNames);
+    const nickname = sanitizeNickname(args.nickname);
+    const username = normalizeLoginKey(nickname);
+
     if (args.password.length < 6 || args.password.length > 128) {
       throw new Error('Şifre 6 ile 128 karakter arasında olmalıdır.');
     }
 
-    const existing = await ctx.db
+    const existingByUsername = await ctx.db
       .query('users')
-      .withIndex('by_email', (q) => q.eq('email', email))
+      .withIndex('by_username', (q) => q.eq('username', username))
       .unique();
 
-    if (existing) {
-      throw new Error('Bu e-posta adresi zaten kayıtlı. Giriş yapmayı dene.');
+    if (existingByUsername) {
+      throw new Error('Bu takma ad / ekip adı zaten kullanılıyor. Farklı bir ad seç veya giriş yap.');
+    }
+
+    const emailCandidate = nickname.trim().toLowerCase();
+    const existingByEmail = emailCandidate.includes('@')
+      ? await ctx.db
+          .query('users')
+          .withIndex('by_email', (q) => q.eq('email', emailCandidate))
+          .unique()
+      : null;
+
+    if (existingByEmail) {
+      throw new Error('Bu hesap zaten kayıtlı. Giriş yapmayı dene.');
     }
 
     const { hash, salt } = await hashPassword(args.password);
     const now = Date.now();
     const userId = await ctx.db.insert('users', {
-      email,
+      username,
+      nickname,
+      memberNames,
+      ...(emailCandidate.includes('@') ? { email: emailCandidate } : {}),
       passwordHash: hash,
       passwordSalt: salt,
       createdAt: now,
@@ -51,30 +72,39 @@ export const signUp = mutationGeneric({
     return {
       sessionToken,
       uid: String(userId),
-      defaultName: email.split('@')[0].slice(0, 24) || 'Komutan',
-      isAdmin: isAdminEmail(email),
+      defaultName: nickname.slice(0, 28) || 'Komutan',
+      isAdmin: isAdminIdentifier([username, nickname, emailCandidate.includes('@') ? emailCandidate : undefined]),
     };
   },
 });
 
 export const signIn = mutationGeneric({
   args: {
-    email: v.string(),
+    identifier: v.string(),
     password: v.string(),
   },
   handler: async (ctx, args) => {
-    const email = normalizeEmail(args.email);
-    if (!args.password || args.password.length > 128) {
-      throw new Error('E-posta veya şifre hatalı.');
+    const rawIdentifier = args.identifier.trim();
+    if (!rawIdentifier || !args.password || args.password.length > 128) {
+      throw new Error('Takma ad / ekip adı veya şifre hatalı.');
     }
 
-    const user = await ctx.db
+    const usernameKey = normalizeLoginKey(rawIdentifier);
+    let user = await ctx.db
       .query('users')
-      .withIndex('by_email', (q) => q.eq('email', email))
+      .withIndex('by_username', (q) => q.eq('username', usernameKey))
       .unique();
 
     if (!user) {
-      throw new Error('E-posta veya şifre hatalı.');
+      const emailKey = rawIdentifier.toLowerCase();
+      user = await ctx.db
+        .query('users')
+        .withIndex('by_email', (q) => q.eq('email', emailKey))
+        .unique();
+    }
+
+    if (!user) {
+      throw new Error('Takma ad / ekip adı veya şifre hatalı.');
     }
 
     const valid = await verifyPassword(
@@ -83,7 +113,7 @@ export const signIn = mutationGeneric({
       String(user.passwordSalt)
     );
     if (!valid) {
-      throw new Error('E-posta veya şifre hatalı.');
+      throw new Error('Takma ad / ekip adı veya şifre hatalı.');
     }
 
     const now = Date.now();
@@ -96,11 +126,17 @@ export const signIn = mutationGeneric({
       createdAt: now,
     });
 
+    const emailStr = typeof user.email === 'string' ? user.email : '';
+    const nicknameStr = typeof user.nickname === 'string' ? user.nickname : '';
+    const usernameStr = typeof user.username === 'string' ? user.username : '';
+    const defaultName =
+      nicknameStr || (emailStr ? emailStr.split('@')[0] : '') || 'Komutan';
+
     return {
       sessionToken,
       uid: String(user._id),
-      defaultName: email.split('@')[0].slice(0, 24) || 'Komutan',
-      isAdmin: isAdminEmail(email),
+      defaultName: defaultName.slice(0, 28),
+      isAdmin: isAdminIdentifier([emailStr, usernameStr, nicknameStr]),
     };
   },
 });
@@ -142,11 +178,16 @@ export const me = queryGeneric({
     const user = await ctx.db.get(session.userId);
     if (!user) return null;
 
-    const emailStr = String(user.email ?? '');
+    const emailStr = typeof user.email === 'string' ? user.email : '';
+    const nicknameStr = typeof user.nickname === 'string' ? user.nickname : '';
+    const usernameStr = typeof user.username === 'string' ? user.username : '';
+    const defaultName =
+      nicknameStr || (emailStr ? emailStr.split('@')[0] : '') || 'Komutan';
+
     return {
       uid: String(user._id),
-      defaultName: emailStr.split('@')[0].slice(0, 24) || 'Komutan',
-      isAdmin: isAdminEmail(emailStr),
+      defaultName: defaultName.slice(0, 28),
+      isAdmin: isAdminIdentifier([emailStr, usernameStr, nicknameStr]),
     };
   },
 });

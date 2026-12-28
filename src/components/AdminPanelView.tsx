@@ -67,8 +67,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     if (!q) return users;
     return users.filter((u) => {
       const emailMatch = u.email.toLocaleLowerCase('tr').includes(q);
+      const nickMatch = u.nickname.toLocaleLowerCase('tr').includes(q);
+      const membersMatch = u.memberNames.toLocaleLowerCase('tr').includes(q);
       const nameMatch = (u.displayName ?? '').toLocaleLowerCase('tr').includes(q);
-      return emailMatch || nameMatch;
+      return emailMatch || nickMatch || membersMatch || nameMatch;
     });
   }, [overview?.users, search]);
 
@@ -80,7 +82,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       setConfirmDeleteUid(null);
       setFeedback({
         type: 'success',
-        message: `${res.deletedEmail} hesabı silindi (${res.freedTerritories} ülke tarafsız hale getirildi).`,
+        message: `${res.deletedLabel} hesabı silindi (${res.freedTerritories} ülke tarafsız hale getirildi).`,
       });
     } catch (err) {
       setFeedback({
@@ -220,7 +222,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="E-posta veya komutan ara..."
+              placeholder="İsim, ekip adı veya e-posta ara..."
               className="w-full pl-9 pr-3 py-2 rounded-lg bg-[#09121D] border border-slate-700 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
             />
           </div>
@@ -236,6 +238,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               const isSelf = user.uid === currentUid;
               const isConfirming = confirmDeleteUid === user.uid;
               const isDeleting = busyKey === `delete:${user.uid}`;
+              const primaryLabel =
+                user.displayName || user.nickname || user.email || 'İsimsiz Hesap';
 
               return (
                 <div
@@ -250,7 +254,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-sm font-semibold text-white truncate">
-                          {user.displayName ?? 'Komutan seçmedi'}
+                          {primaryLabel}
                         </span>
                         {user.isAdmin && (
                           <span className="text-[11px] font-semibold text-amber-400">
@@ -261,7 +265,21 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           <span className="text-[11px] text-slate-400">(Sen)</span>
                         )}
                       </div>
-                      <div className="text-xs text-slate-400 truncate">{user.email}</div>
+                      {user.memberNames && (
+                        <div className="text-xs text-slate-300 truncate">
+                          İsimler: {user.memberNames}
+                        </div>
+                      )}
+                      <div className="text-xs text-slate-500 truncate">
+                        {[
+                          user.nickname && user.nickname !== primaryLabel
+                            ? `Takma ad: ${user.nickname}`
+                            : null,
+                          user.email || null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') || 'Takma ad ile kayıtlı'}
+                      </div>
                     </div>
                   </div>
 

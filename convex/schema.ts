@@ -4,11 +4,16 @@ import { v } from 'convex/values';
 export default defineSchema({
   // Private authentication records (never returned to clients)
   users: defineTable({
-    email: v.string(),
+    email: v.optional(v.string()),
+    username: v.optional(v.string()),
+    nickname: v.optional(v.string()),
+    memberNames: v.optional(v.string()),
     passwordHash: v.string(),
     passwordSalt: v.string(),
     createdAt: v.number(),
-  }).index('by_email', ['email']),
+  })
+    .index('by_email', ['email'])
+    .index('by_username', ['username']),
 
   // Server-verified opaque session hashes
   sessions: defineTable({

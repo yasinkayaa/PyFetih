@@ -45,6 +45,8 @@ export interface WorldSnapshot {
 export interface AdminUserSummary {
   uid: string;
   email: string;
+  nickname: string;
+  memberNames: string;
   isAdmin: boolean;
   createdAt: number;
   hasCommander: boolean;
@@ -70,12 +72,12 @@ export const convexApi = {
   auth: {
     signUp: makeFunctionReference<
       'mutation',
-      { email: string; password: string },
+      { memberNames: string; nickname: string; password: string },
       AuthSessionResult
     >('auth:signUp'),
     signIn: makeFunctionReference<
       'mutation',
-      { email: string; password: string },
+      { identifier: string; password: string },
       AuthSessionResult
     >('auth:signIn'),
     signOut: makeFunctionReference<'mutation', { sessionToken: string }, void>('auth:signOut'),
@@ -132,7 +134,7 @@ export const convexApi = {
     deleteUser: makeFunctionReference<
       'mutation',
       { sessionToken: string; targetUid: string },
-      { deletedEmail: string; freedTerritories: number }
+      { deletedLabel: string; freedTerritories: number }
     >('admin:deleteUser'),
     resetWorld: makeFunctionReference<
       'mutation',

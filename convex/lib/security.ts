@@ -92,10 +92,36 @@ export function normalizeEmail(raw: string): string {
   return email;
 }
 
+export function sanitizeMemberNames(raw: string): string {
+  const cleaned = raw.replace(/\s+/g, ' ').trim();
+  if (cleaned.length < 2) {
+    throw new Error('Lütfen en az bir isim gir (en az 2 karakter).');
+  }
+  if (cleaned.length > 120) {
+    throw new Error('İsimler alanı en fazla 120 karakter olabilir.');
+  }
+  return cleaned;
+}
+
+export function sanitizeNickname(raw: string): string {
+  const cleaned = raw.replace(/\s+/g, ' ').trim();
+  if (cleaned.length < 2) {
+    throw new Error('Takma ad / ekip adı en az 2 karakter olmalıdır.');
+  }
+  if (cleaned.length > 32) {
+    throw new Error('Takma ad / ekip adı en fazla 32 karakter olabilir.');
+  }
+  return cleaned;
+}
+
+export function normalizeLoginKey(raw: string): string {
+  return raw.replace(/\s+/g, ' ').trim().toLocaleLowerCase('tr-TR');
+}
+
 export function sanitizeDisplayName(raw: string): string {
   const cleaned = raw.replace(/\s+/g, ' ').trim().slice(0, 32);
   if (cleaned.length < 2) {
-    throw new Error('Komutan adı en az 2 karakter olmalıdır.');
+    throw new Error('Takma ad / ekip adı en az 2 karakter olmalıdır.');
   }
   return cleaned;
 }
@@ -114,22 +140,48 @@ export function assertValidCountryId(raw: string): string {
 
 declare const process: { env?: Record<string, string | undefined> } | undefined;
 
-export function isAdminEmail(email: string): boolean {
-  const raw = typeof process !== 'undefined' ? process?.env?.ADMIN_EMAIL : undefined;
+export function isAdminIdentifier(identifiers: Array<string | undefined | null>): boolean {
+  const raw =
+    typeof process !== 'undefined'
+      ? process?.env?.ADMIN_EMAIL ?? process?.env?.ADMIN_EMAILS
+      : undefined;
   if (!raw) return false;
-  const normalized = email.trim().toLowerCase();
-  if (!normalized) return false;
+
   const allowlist = raw
-    .split(',')
-    .map((entry) => entry.trim().toLowerCase())
+    .split(/[,;\n]+/)
+    .map((entry) => entry.trim().replace(/^["']+|["']+$/g, ''))
     .filter(Boolean);
-  return allowlist.includes(normalized);
+
+  if (allowlist.length === 0) return false;
+
+  const normalizedAllowlist = new Set<string>();
+  for (const item of allowlist) {
+    normalizedAllowlist.add(item.toLowerCase());
+    normalizedAllowlist.add(normalizeLoginKey(item));
+  }
+
+  for (const candidate of identifiers) {
+    if (!candidate) continue;
+    const trimmed = candidate.trim();
+    if (!trimmed) continue;
+    if (
+      normalizedAllowlist.has(trimmed.toLowerCase()) ||
+      normalizedAllowlist.has(normalizeLoginKey(trimmed))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function isAdminEmail(email: string): boolean {
+  return isAdminIdentifier([email]);
 }
 
 export async function requireAuthenticatedUser(
   db: GenericDatabaseReader<GenericDataModel>,
   sessionToken: string
-): Promise<{ uid: string; email: string; isAdmin: boolean; sessionId: string }> {
+): Promise<{ uid: string; email: string; username: string; isAdmin: boolean; sessionId: string }> {
   if (!sessionToken || sessionToken.length < 32 || sessionToken.length > 128) {
     throw new Error('Oturum doğrulanamadı. Lütfen tekrar giriş yap.');
   }
@@ -154,11 +206,15 @@ export async function requireAuthenticatedUser(
     throw new Error('Kullanıcı hesabı bulunamadı. Lütfen tekrar giriş yap.');
   }
 
-  const email = String(user.email ?? '').trim().toLowerCase();
+  const email = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
+  const username = typeof user.username === 'string' ? user.username : '';
+  const nickname = typeof user.nickname === 'string' ? user.nickname : '';
+
   return {
     uid: String(user._id),
     email,
-    isAdmin: isAdminEmail(email),
+    username,
+    isAdmin: isAdminIdentifier([email, username, nickname]),
     sessionId: String(session._id),
   };
 }
@@ -166,7 +222,7 @@ export async function requireAuthenticatedUser(
 export async function requireAdminUser(
   db: GenericDatabaseReader<GenericDataModel>,
   sessionToken: string
-): Promise<{ uid: string; email: string; sessionId: string }> {
+): Promise<{ uid: string; email: string; username: string; sessionId: string }> {
   const auth = await requireAuthenticatedUser(db, sessionToken);
   if (!auth.isAdmin) {
     throw new Error('Bu işlem için yönetici yetkisi gerekiyor.');
@@ -174,6 +230,7 @@ export async function requireAdminUser(
   return {
     uid: auth.uid,
     email: auth.email,
+    username: auth.username,
     sessionId: auth.sessionId,
   };
 }

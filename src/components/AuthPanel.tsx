@@ -62,10 +62,13 @@ export const AuthPanel: React.FC<ConnectedAuthPanelProps> = ({
   const signUpMutation = useMutation(convexApi.auth.signUp);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const emailInputRef = useRef<HTMLInputElement>(null);
+  const memberNamesInputRef = useRef<HTMLInputElement>(null);
+  const identifierInputRef = useRef<HTMLInputElement>(null);
 
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
-  const [email, setEmail] = useState('');
+  const [memberNames, setMemberNames] = useState('');
+  const [nickname, setNickname] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -73,6 +76,7 @@ export const AuthPanel: React.FC<ConnectedAuthPanelProps> = ({
 
   useEffect(() => {
     if (focusSignal <= 0) return;
+    const nextMode = requestedMode ?? mode;
     if (requestedMode) {
       setMode(requestedMode);
       setErrorMsg(null);
@@ -80,7 +84,11 @@ export const AuthPanel: React.FC<ConnectedAuthPanelProps> = ({
     containerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     setHighlighted(true);
     const rafId = window.requestAnimationFrame(() => {
-      emailInputRef.current?.focus({ preventScroll: true });
+      if (nextMode === 'signup') {
+        memberNamesInputRef.current?.focus({ preventScroll: true });
+      } else {
+        identifierInputRef.current?.focus({ preventScroll: true });
+      }
     });
     const timer = window.setTimeout(() => setHighlighted(false), 1200);
     return () => {
@@ -93,24 +101,60 @@ export const AuthPanel: React.FC<ConnectedAuthPanelProps> = ({
     e.preventDefault();
     setErrorMsg(null);
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || password.length < 6) {
-      setErrorMsg('Geçerli bir e-posta ve en az 6 karakterli şifre gir.');
+    if (mode === 'signup') {
+      const cleanedNames = memberNames.trim();
+      const cleanedNickname = nickname.trim();
+      if (cleanedNames.length < 2) {
+        setErrorMsg('Lütfen ad soyad (birden fazla kişiyseniz isimleri) gir.');
+        return;
+      }
+      if (cleanedNickname.length < 2) {
+        setErrorMsg('Takma ad / ekip adı en az 2 karakter olmalıdır.');
+        return;
+      }
+      if (password.length < 6) {
+        setErrorMsg('Şifre en az 6 karakter olmalıdır.');
+        return;
+      }
+
+      setLoading(true);
+      try {
+        const result = await signUpMutation({
+          memberNames: cleanedNames,
+          nickname: cleanedNickname,
+          password,
+        });
+        onAuthenticated(result);
+      } catch (err) {
+        const raw = err instanceof Error ? err.message : 'Kayıt tamamlanamadı.';
+        const cleaned = raw
+          .replace(/^\[CONVEX[^\]]*\]\s*/i, '')
+          .replace(/^Uncaught Error:\s*/i, '')
+          .split('\n')[0];
+        setErrorMsg(cleaned || 'Kayıt sırasında bir hata oluştu.');
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    const trimmedId = identifier.trim();
+    if (!trimmedId || password.length < 6) {
+      setErrorMsg('Takma ad / ekip adı ve en az 6 karakterli şifre gir.');
       return;
     }
 
     setLoading(true);
     try {
-      const result =
-        mode === 'signup'
-          ? await signUpMutation({ email: trimmedEmail, password })
-          : await signInMutation({ email: trimmedEmail, password });
+      const result = await signInMutation({ identifier: trimmedId, password });
       onAuthenticated(result);
     } catch (err) {
-      const raw = err instanceof Error ? err.message : 'İşlem tamamlanamadı.';
-      // Extract clean Turkish message if wrapped by ConvexError
-      const cleaned = raw.replace(/^\[CONVEX[^\]]*\]\s*/i, '').replace(/^Uncaught Error:\s*/i, '').split('\n')[0];
-      setErrorMsg(cleaned || 'E-posta veya şifre hatalı.');
+      const raw = err instanceof Error ? err.message : 'Giriş tamamlanamadı.';
+      const cleaned = raw
+        .replace(/^\[CONVEX[^\]]*\]\s*/i, '')
+        .replace(/^Uncaught Error:\s*/i, '')
+        .split('\n')[0];
+      setErrorMsg(cleaned || 'Takma ad / ekip adı veya şifre hatalı.');
     } finally {
       setLoading(false);
     }
@@ -130,7 +174,7 @@ export const AuthPanel: React.FC<ConnectedAuthPanelProps> = ({
             setMode('signin');
             setErrorMsg(null);
           }}
-          className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+          className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
             mode === 'signin'
               ? 'bg-slate-800 text-white'
               : 'text-slate-400 hover:text-slate-200'
@@ -144,7 +188,7 @@ export const AuthPanel: React.FC<ConnectedAuthPanelProps> = ({
             setMode('signup');
             setErrorMsg(null);
           }}
-          className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+          className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
             mode === 'signup'
               ? 'bg-slate-800 text-white'
               : 'text-slate-400 hover:text-slate-200'
@@ -155,22 +199,66 @@ export const AuthPanel: React.FC<ConnectedAuthPanelProps> = ({
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-3">
-        <div className="space-y-1">
-          <label htmlFor="auth-email" className="block text-xs font-medium text-slate-300">
-            E-posta
-          </label>
-          <input
-            ref={emailInputRef}
-            id="auth-email"
-            type="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="ornek@eposta.com"
-            className="w-full px-3.5 py-2.5 rounded-lg bg-[#09121D] border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
-          />
-        </div>
+        {mode === 'signup' ? (
+          <>
+            <div className="space-y-1">
+              <label htmlFor="auth-member-names" className="block text-xs font-medium text-slate-300">
+                İsim / İsimler
+              </label>
+              <input
+                ref={memberNamesInputRef}
+                id="auth-member-names"
+                type="text"
+                autoComplete="name"
+                required
+                minLength={2}
+                maxLength={120}
+                value={memberNames}
+                onChange={(e) => setMemberNames(e.target.value)}
+                placeholder="Örn: Ali Yılmaz veya Ali Yılmaz, Ayşe Kaya"
+                className="w-full px-3.5 py-2.5 rounded-lg bg-[#09121D] border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+              />
+              <p className="text-[11px] text-slate-400">
+                Birden fazla kişiyseniz tüm isimleri virgülle yazabilirsiniz.
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="auth-nickname" className="block text-xs font-medium text-slate-300">
+                Takma Ad (Ekip Adı)
+              </label>
+              <input
+                id="auth-nickname"
+                type="text"
+                autoComplete="username"
+                required
+                minLength={2}
+                maxLength={32}
+                value={nickname}
+                onChange={(e) => setNickname(e.target.value)}
+                placeholder="Örn: Python Kartalları"
+                className="w-full px-3.5 py-2.5 rounded-lg bg-[#09121D] border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+              />
+            </div>
+          </>
+        ) : (
+          <div className="space-y-1">
+            <label htmlFor="auth-identifier" className="block text-xs font-medium text-slate-300">
+              Takma Ad (Ekip Adı)
+            </label>
+            <input
+              ref={identifierInputRef}
+              id="auth-identifier"
+              type="text"
+              autoComplete="username"
+              required
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              placeholder="Takma adın (veya yönetici e-postası)"
+              className="w-full px-3.5 py-2.5 rounded-lg bg-[#09121D] border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+            />
+          </div>
+        )}
 
         <div className="space-y-1">
           <label htmlFor="auth-password" className="block text-xs font-medium text-slate-300">
@@ -194,7 +282,7 @@ export const AuthPanel: React.FC<ConnectedAuthPanelProps> = ({
         <button
           type="submit"
           disabled={loading}
-          className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-amber-500 text-slate-950 font-semibold text-sm hover:bg-amber-400 disabled:opacity-60 transition-colors whitespace-nowrap"
+          className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-amber-500 text-slate-950 font-semibold text-sm hover:bg-amber-400 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
         >
           {mode === 'signup' ? <UserPlus className="w-4 h-4" /> : <LogIn className="w-4 h-4" />}
           {loading
