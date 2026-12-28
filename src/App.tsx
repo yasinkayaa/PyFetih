@@ -23,6 +23,12 @@ type ActiveTab = 'map' | 'leaderboard' | 'log' | 'rules';
 function UnconfiguredShell() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('map');
   const [selectedCountryId, setSelectedCountryId] = useState<string | null>('TUR');
+  const [noticeSignal, setNoticeSignal] = useState(0);
+
+  const handleJoinClick = () => {
+    setActiveTab('map');
+    setNoticeSignal((n) => n + 1);
+  };
 
   return (
     <div className="min-h-screen h-screen flex flex-col bg-[#0B1420] text-slate-100">
@@ -63,8 +69,8 @@ function UnconfiguredShell() {
         <div className="shrink-0">
           <button
             type="button"
-            onClick={() => setActiveTab('map')}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-400 transition-colors whitespace-nowrap shrink-0"
+            onClick={handleJoinClick}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <LogIn className="w-3.5 h-3.5" />
             Oyuna Katıl
@@ -74,7 +80,7 @@ function UnconfiguredShell() {
 
       <main className="flex-1 overflow-y-auto">
         {activeTab === 'rules' ? (
-          <HowToPlayView onStartPlaying={() => setActiveTab('map')} />
+          <HowToPlayView onStartPlaying={handleJoinClick} />
         ) : (
           <div className="max-w-7xl mx-auto px-6 py-10 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-5 space-y-6">
@@ -90,7 +96,7 @@ function UnconfiguredShell() {
                 </p>
               </div>
 
-              <ConvexSetupNotice />
+              <ConvexSetupNotice highlightSignal={noticeSignal} />
 
               <div className="pt-4 border-t border-slate-800/90 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-slate-300">
                 <div className="space-y-1">
@@ -135,6 +141,14 @@ function ConnectedApp() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('map');
   const [selectedCountryId, setSelectedCountryId] = useState<string | null>('TUR');
   const [activeBattle, setActiveBattle] = useState<ActiveBattleSession | null>(null);
+  const [authFocusSignal, setAuthFocusSignal] = useState(0);
+  const [authRequestedMode, setAuthRequestedMode] = useState<'signin' | 'signup'>('signup');
+
+  const handleJoinClick = () => {
+    setActiveTab('map');
+    setAuthRequestedMode('signup');
+    setAuthFocusSignal((n) => n + 1);
+  };
 
   const signOutMutation = useMutation(convexApi.auth.signOut);
   const registerCommanderMutation = useMutation(convexApi.game.registerCommander);
@@ -181,6 +195,7 @@ function ConnectedApp() {
     const currentToken = session?.sessionToken;
     setSession(null);
     setActiveBattle(null);
+    setActiveTab('map');
     if (currentToken) {
       try {
         await signOutMutation({ sessionToken: currentToken });
@@ -262,13 +277,17 @@ function ConnectedApp() {
         </button>
 
         <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
-          {(
-            [
-              { id: 'map', label: 'Harita' },
-              { id: 'leaderboard', label: 'Sıralama' },
-              { id: 'log', label: 'Savaş Günlüğü' },
-              { id: 'rules', label: 'Nasıl Oynanır' },
-            ] as const
+          {(session
+            ? ([
+                { id: 'map', label: 'Harita' },
+                { id: 'leaderboard', label: 'Sıralama' },
+                { id: 'log', label: 'Savaş Günlüğü' },
+                { id: 'rules', label: 'Nasıl Oynanır' },
+              ] as const)
+            : ([
+                { id: 'map', label: 'Harita' },
+                { id: 'rules', label: 'Nasıl Oynanır' },
+              ] as const)
           ).map((item) => {
             const active = activeTab === item.id;
             return (
@@ -293,7 +312,7 @@ function ConnectedApp() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               Çıkış Yap
@@ -301,8 +320,8 @@ function ConnectedApp() {
           ) : (
             <button
               type="button"
-              onClick={() => setActiveTab('map')}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-400 transition-colors whitespace-nowrap shrink-0"
+              onClick={handleJoinClick}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <LogIn className="w-3.5 h-3.5" />
               Oyuna Katıl
@@ -313,13 +332,17 @@ function ConnectedApp() {
 
       {/* Mobile Compact Navigation */}
       <nav className="flex md:hidden items-center justify-around border-b border-slate-800 bg-[#0D1726] px-2 py-2 text-xs font-medium shrink-0">
-        {(
-          [
-            { id: 'map', label: 'Harita' },
-            { id: 'leaderboard', label: 'Sıralama' },
-            { id: 'log', label: 'Günlük' },
-            { id: 'rules', label: 'Kurallar' },
-          ] as const
+        {(session
+          ? ([
+              { id: 'map', label: 'Harita' },
+              { id: 'leaderboard', label: 'Sıralama' },
+              { id: 'log', label: 'Günlük' },
+              { id: 'rules', label: 'Kurallar' },
+            ] as const)
+          : ([
+              { id: 'map', label: 'Harita' },
+              { id: 'rules', label: 'Nasıl Oynanır' },
+            ] as const)
         ).map((item) => (
           <button
             key={item.id}
@@ -338,7 +361,7 @@ function ConnectedApp() {
       {!session ? (
         <main className="flex-1 overflow-y-auto">
           {activeTab === 'rules' ? (
-            <HowToPlayView onStartPlaying={() => setActiveTab('map')} />
+            <HowToPlayView onStartPlaying={handleJoinClick} />
           ) : (
             <div className="max-w-7xl mx-auto px-6 py-10 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
               <div className="lg:col-span-5 space-y-6">
@@ -354,7 +377,11 @@ function ConnectedApp() {
                   </p>
                 </div>
 
-                <AuthPanel onAuthenticated={setSession} />
+                <AuthPanel
+                  onAuthenticated={setSession}
+                  requestedMode={authRequestedMode}
+                  focusSignal={authFocusSignal}
+                />
 
                 <div className="pt-4 border-t border-slate-800/90 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-slate-300">
                   <div className="space-y-1">

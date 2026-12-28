@@ -1,38 +1,93 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useMutation } from 'convex/react';
 import { AlertCircle, LogIn, UserPlus } from 'lucide-react';
 import { convexApi, type AuthSessionResult } from '../convexClient';
 
 interface ConnectedAuthPanelProps {
   onAuthenticated: (session: AuthSessionResult) => void;
+  requestedMode?: 'signin' | 'signup';
+  focusSignal?: number;
 }
 
-export const ConvexSetupNotice: React.FC = () => (
-  <div className="bg-[#111C2D] border border-slate-800 rounded-xl p-5 space-y-2.5">
-    <div className="flex items-start gap-2.5 text-amber-400">
-      <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-      <div className="space-y-1">
-        <h2 className="text-sm font-semibold text-white">Convex Bağlantısı Bekleniyor</h2>
-        <p className="text-xs text-slate-300 leading-relaxed">
-          Canlı çok oyunculu haritayı başlatmak için yerelde{' '}
-          <code className="font-mono text-amber-300">npx convex dev</code> çalıştır veya Vercel ortam ayarlarına{' '}
-          <code className="font-mono text-amber-300">CONVEX_DEPLOY_KEY</code> ekleyip{' '}
-          <code className="font-mono text-amber-300">npx convex deploy --cmd &apos;npm run build&apos;</code> ile yayınla.
-        </p>
+interface ConvexSetupNoticeProps {
+  highlightSignal?: number;
+}
+
+export const ConvexSetupNotice: React.FC<ConvexSetupNoticeProps> = ({ highlightSignal = 0 }) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [highlighted, setHighlighted] = useState(false);
+
+  useEffect(() => {
+    if (highlightSignal <= 0) return;
+    containerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setHighlighted(true);
+    const timer = window.setTimeout(() => setHighlighted(false), 1400);
+    return () => window.clearTimeout(timer);
+  }, [highlightSignal]);
+
+  return (
+    <div
+      ref={containerRef}
+      className={`bg-[#111C2D] border rounded-xl p-5 space-y-2.5 transition-all duration-300 ${
+        highlighted ? 'border-amber-400 ring-2 ring-amber-400/40' : 'border-slate-800'
+      }`}
+    >
+      <div className="flex items-start gap-2.5 text-amber-400">
+        <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+        <div className="space-y-1.5">
+          <h2 className="text-sm font-semibold text-white">Convex Bağlantısı Bekleniyor</h2>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            Canlı çok oyunculu haritayı başlatmak için ortam ayarlarına{' '}
+            <code className="font-mono text-amber-300">VITE_CONVEX_URL</code> ekle, yerelde{' '}
+            <code className="font-mono text-amber-300">npx convex dev</code> çalıştır veya Vercel üzerinde{' '}
+            <code className="font-mono text-amber-300">CONVEX_DEPLOY_KEY</code> ile yayınla.
+          </p>
+          {highlightSignal > 0 && (
+            <p className="text-xs text-amber-300 font-medium">
+              Hesap oluşturma ve giriş ekranı, Convex bağlantı adresi etkinleştirildiğinde otomatik olarak burada açılır.
+            </p>
+          )}
+        </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
 
-export const AuthPanel: React.FC<ConnectedAuthPanelProps> = ({ onAuthenticated }) => {
+export const AuthPanel: React.FC<ConnectedAuthPanelProps> = ({
+  onAuthenticated,
+  requestedMode,
+  focusSignal = 0,
+}) => {
   const signInMutation = useMutation(convexApi.auth.signIn);
   const signUpMutation = useMutation(convexApi.auth.signUp);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const emailInputRef = useRef<HTMLInputElement>(null);
 
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [highlighted, setHighlighted] = useState(false);
+
+  useEffect(() => {
+    if (focusSignal <= 0) return;
+    if (requestedMode) {
+      setMode(requestedMode);
+      setErrorMsg(null);
+    }
+    containerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setHighlighted(true);
+    const rafId = window.requestAnimationFrame(() => {
+      emailInputRef.current?.focus({ preventScroll: true });
+    });
+    const timer = window.setTimeout(() => setHighlighted(false), 1200);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timer);
+    };
+  }, [focusSignal, requestedMode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,7 +117,12 @@ export const AuthPanel: React.FC<ConnectedAuthPanelProps> = ({ onAuthenticated }
   };
 
   return (
-    <div className="bg-[#111C2D] border border-slate-800 rounded-xl p-5 space-y-4">
+    <div
+      ref={containerRef}
+      className={`bg-[#111C2D] border rounded-xl p-5 space-y-4 transition-all duration-300 ${
+        highlighted ? 'border-amber-400 ring-2 ring-amber-400/40' : 'border-slate-800'
+      }`}
+    >
       <div className="flex items-center gap-1 p-1 bg-[#09121D] rounded-lg">
         <button
           type="button"
@@ -100,6 +160,7 @@ export const AuthPanel: React.FC<ConnectedAuthPanelProps> = ({ onAuthenticated }
             E-posta
           </label>
           <input
+            ref={emailInputRef}
             id="auth-email"
             type="email"
             autoComplete="email"
